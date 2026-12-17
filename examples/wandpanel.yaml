@@ -1,7 +1,7 @@
-# Eigene Ansicht „Fahrzeiten“ fürs Wall Panel (1280 × 1024)
+# Eigene Ansicht „Fahrzeit“ fürs Wall Panel (1280 × 1024)
 type: panel
-title: Fahrzeiten
-path: fahrzeiten
+title: Fahrzeit
+path: fahrzeit
 icon: mdi:car-clock
 cards:
   - type: custom:ha-waze-card

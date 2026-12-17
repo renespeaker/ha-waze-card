@@ -190,7 +190,7 @@ function summary(rows) {
 }
 
 
-const VERSION = '0.1.1';
+const VERSION = '0.1.2';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HOUR = 3600000;
@@ -469,7 +469,7 @@ class HaWazeCard extends HTMLElement {
   _headHtml(now, sum) {
     const date = now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
     return `<div class="ico">${ic('car')}</div>
-      <div class="t"><b>${esc(this._config.title || 'Fahrzeiten ab Home')}</b><span class="${sum.tone}">${esc(sum.text)}</span></div>
+      <div class="t"><b>${esc(this._config.title || 'Fahrzeit')}</b><span class="${sum.tone}">${esc(sum.text)}</span></div>
       <div class="clock"><b class="num">${hhmm(now)}</b><span>${esc(date)}</span></div>`;
   }
 
@@ -626,7 +626,7 @@ if (!customElements.get('ha-waze-card')) {
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: 'ha-waze-card',
-    name: 'Waze-Fahrzeiten fürs Wall Panel',
+    name: 'Fahrzeit',
     description: 'Alle Waze-Strecken ab Home: jetzt, üblich, Verlauf und wann man wie lange braucht.',
   });
   console.info(`%c ha-waze-card ${VERSION} `, 'background:#1E9E7A;color:#fff;border-radius:3px');
