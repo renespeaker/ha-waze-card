@@ -1,0 +1,14 @@
+# Eigene Ansicht „Fahrzeiten“ fürs Wall Panel (1280 × 1024)
+type: panel
+title: Fahrzeiten
+path: fahrzeiten
+icon: mdi:car-clock
+cards:
+  - type: custom:ha-waze-card
+    theme: auto
+    days: 28                       # Wochenprofil aus den letzten 28 Tagen
+    selected: sensor.umgebung_waze_home_bnlw   # diese Strecke ist beim Öffnen ausgewählt
+    names:                         # nur nötig, wenn ein Name anders heißen soll
+      sensor.umgebung_waze_home_h_hbf_home_h_hbf: Hannover Hbf
+    # exclude:                     # einzelne Strecken ausblenden
+    #   - sensor.umgebung_waze_home_schule_travel_time

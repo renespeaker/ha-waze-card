@@ -1,0 +1,187 @@
+// Reine Logik ohne DOM: Waze-Sensoren finden, Namen kürzen, Verlauf und Wochenprofil auswerten.
+
+export const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+
+const ABBR = [
+  [/^BN Hbf$/i, 'Bonn Hbf'],
+  [/^Bh Beuel$/i, 'Bahnhof Beuel'],
+];
+
+/** Anzeigenamen aus dem Namen in Home Assistant machen: „Waze Home BN Hbf Home BN Hbf“ → „Bonn Hbf“. */
+export function shortName(name, entityId = '') {
+  let s = String(name || '').trim();
+  if (!s) s = String(entityId).replace(/^sensor\./, '').replace(/_/g, ' ');
+  s = s.replace(/^umgebung\s+/i, '').replace(/^waze\s+/i, '').replace(/\s+(travel time|fahrzeit|reisezeit)$/i, '').replace(/,\s*$/, '').trim();
+  // doppelte Hälften („Home X Home X“) zusammenfassen
+  const w = s.split(/\s+/);
+  if (w.length % 2 === 0) {
+    const a = w.slice(0, w.length / 2).join(' ');
+    const b = w.slice(w.length / 2).join(' ');
+    if (a.toLowerCase() === b.toLowerCase()) s = a;
+  }
+  s = s.replace(/^home\s+/i, '').replace(/,\s*$/, '').trim() || s;
+  for (const [re, to] of ABBR) if (re.test(s)) s = to;
+  return s;
+}
+
+/** „Kreuz Bonn-Nord (A555/A565)“ → { title: 'Kreuz Bonn-Nord', roads: 'A555/A565', node: true } */
+export function splitName(name) {
+  const m = String(name).match(/^(.*?)\s*\(([^)]*)\)\s*$/);
+  const title = m ? m[1] : String(name);
+  const roads = m ? m[2] : '';
+  return { title, roads, node: /^(kreuz|dreieck|ak|ad|anschlussstelle|as)\b/i.test(title) };
+}
+
+const toEntry = (x) => (typeof x === 'string' ? { entity: x } : x && typeof x === 'object' ? { ...x, entity: x.entity || x.entity_id } : null);
+
+/** Alle Waze-Strecken finden (Integration waze_travel_time), oder die in config.entities genannten. */
+export function findRoutes(hass, config = {}) {
+  const states = hass.states || {};
+  let list;
+  if (Array.isArray(config.entities) && config.entities.length) {
+    list = config.entities.map(toEntry).filter((e) => e && e.entity);
+  } else {
+    const reg = Object.values(hass.entities || {}).filter((e) => e.platform === 'waze_travel_time' && String(e.entity_id).startsWith('sensor.'));
+    let ids = reg.map((e) => e.entity_id);
+    if (!ids.length) ids = Object.keys(states).filter((id) => id.startsWith('sensor.') && /waze/i.test(id));
+    const ex = new Set((config.exclude || []).map(String));
+    list = ids.filter((id) => !ex.has(id)).map((entity) => ({ entity }));
+  }
+  const names = config.names || {};
+  const routes = list.map((e) => {
+    const s = states[e.entity];
+    const raw = e.name || names[e.entity] || shortName(s && s.attributes && s.attributes.friendly_name, e.entity);
+    const { title, roads, node } = splitName(raw);
+    return { id: e.entity, name: title, roads, node: e.group ? e.group === 'nodes' : node };
+  });
+  if (!(Array.isArray(config.entities) && config.entities.length)) {
+    routes.sort((a, b) => a.node - b.node || a.name.localeCompare(b.name, 'de'));
+  }
+  return routes;
+}
+
+/** Aktuelle Fahrzeit in Minuten oder null. */
+export function minutes(state) {
+  if (!state) return null;
+  const v = parseFloat(state.state);
+  return Number.isFinite(v) ? v : null;
+}
+
+const toMs = (t) => (typeof t === 'number' ? (t < 1e11 ? t * 1000 : t) : Date.parse(t));
+
+/** Verlauf aus history/history_during_period in [{t, v}] umwandeln. */
+export function historyPoints(list) {
+  const out = [];
+  for (const p of list || []) {
+    const v = parseFloat(p.s !== undefined ? p.s : p.state);
+    const t = toMs(p.lu !== undefined ? p.lu : p.lc !== undefined ? p.lc : p.last_updated || p.last_changed);
+    if (Number.isFinite(v) && Number.isFinite(t)) out.push({ t, v });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
+/** Wochentag 0 = Montag. */
+export const weekday = (d) => (d.getDay() + 6) % 7;
+
+/** Stundenwerte (recorder/statistics_during_period, period hour) zu Wochenprofil [7][24] mitteln. */
+export function buildProfile(stats) {
+  const sum = Array.from({ length: 7 }, () => Array(24).fill(0));
+  const n = Array.from({ length: 7 }, () => Array(24).fill(0));
+  let samples = 0;
+  for (const r of stats || []) {
+    const v = r.mean;
+    const t = toMs(r.start);
+    if (!Number.isFinite(v) || !Number.isFinite(t)) continue;
+    const d = new Date(t);
+    sum[weekday(d)][d.getHours()] += v;
+    n[weekday(d)][d.getHours()] += 1;
+    samples++;
+  }
+  const cell = sum.map((row, w) => row.map((s, h) => (n[w][h] ? s / n[w][h] : null)));
+  const hour = Array.from({ length: 24 }, (_, h) => {
+    let s = 0;
+    let c = 0;
+    for (let w = 0; w < 7; w++) { s += sum[w][h]; c += n[w][h]; }
+    return c ? s / c : null;
+  });
+  const vals = cell.flat().filter((v) => v !== null);
+  return { cell, hour, samples, min: vals.length ? Math.min(...vals) : null, max: vals.length ? Math.max(...vals) : null };
+}
+
+/** Übliche Fahrzeit zu einem Zeitpunkt: gleicher Wochentag und Stunde, sonst Mittel dieser Stunde. */
+export function typicalAt(profile, date) {
+  if (!profile) return null;
+  const v = profile.cell[weekday(date)][date.getHours()];
+  return v !== null ? v : profile.hour[date.getHours()];
+}
+
+/** Vergleich mit üblich: good | warn | bad | none */
+export function level(cur, typ) {
+  if (cur === null || typ === null || typ === undefined || typ <= 0) return 'none';
+  const r = cur / typ;
+  const d = cur - typ;
+  if (r >= 1.35 && d >= 5) return 'bad';
+  if (r >= 1.15 && d >= 2) return 'warn';
+  return 'good';
+}
+
+/** Stufe einer Zelle im Wochenprofil, gemessen an der schnellsten Zeit der Strecke. */
+export function heat(v, min) {
+  if (v === null || !min) return 'none';
+  const r = v / min;
+  if (r >= 1.4) return 'bad';
+  if (r >= 1.15) return 'warn';
+  return 'good';
+}
+
+/** Die nächsten Stunden mit üblicher Fahrzeit, dazu die schnellste und langsamste. */
+export function nextHours(profile, from, count = 12) {
+  const out = [];
+  const base = new Date(from);
+  base.setMinutes(0, 0, 0);
+  for (let i = 0; i < count; i++) {
+    const d = new Date(base.getTime() + i * 3600000);
+    out.push({ date: d, hour: d.getHours(), v: typicalAt(profile, d) });
+  }
+  const known = out.filter((x) => x.v !== null);
+  const best = known.length ? known.reduce((a, b) => (b.v < a.v ? b : a)) : null;
+  const worst = known.length ? known.reduce((a, b) => (b.v > a.v ? b : a)) : null;
+  return { hours: out, best, worst };
+}
+
+/** „10 Min.“, „1 Std. 25 Min.“ */
+export function fmtMin(v) {
+  if (v === null || v === undefined || !Number.isFinite(v)) return '–';
+  const m = Math.round(v);
+  if (m < 60) return `${m} Min.`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return r ? `${h} Std. ${r} Min.` : `${h} Std.`;
+}
+
+/** Kurz für Zellen: „12“, „1:25“ */
+export function fmtShort(v) {
+  if (v === null || v === undefined || !Number.isFinite(v)) return '';
+  const m = Math.round(v);
+  return m < 60 ? String(m) : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+}
+
+export const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+/** „+4 Min. mehr als üblich“ */
+export function deltaText(cur, typ) {
+  if (cur === null || typ === null || typ === undefined) return '';
+  const d = Math.round(cur - typ);
+  if (d >= 1) return `+${d} Min.`;
+  if (d <= -1) return `${d} Min.`.replace('-', '−');
+  return 'wie üblich';
+}
+
+/** Zusammenfassung für den Kopf. */
+export function summary(rows) {
+  const slow = rows.filter((r) => r.level === 'bad' || r.level === 'warn').sort((a, b) => (b.cur - b.typ) - (a.cur - a.typ));
+  if (!rows.some((r) => r.cur !== null)) return { text: 'Noch keine Fahrzeiten', tone: 'none' };
+  if (!slow.length) return { text: 'Alle Strecken frei', tone: 'good' };
+  const names = slow.slice(0, 3).map((r) => `${r.name} ${deltaText(r.cur, r.typ)}`).join(' · ');
+  return { text: `${slow.length === 1 ? 'Eine Strecke' : `${slow.length} Strecken`} langsamer als üblich: ${names}`, tone: slow.some((r) => r.level === 'bad') ? 'bad' : 'warn' };
+}

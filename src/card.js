@@ -1,0 +1,459 @@
+import {
+  WEEKDAYS,
+  findRoutes,
+  minutes,
+  historyPoints,
+  buildProfile,
+  typicalAt,
+  level,
+  heat,
+  nextHours,
+  fmtMin,
+  fmtShort,
+  hhmm,
+  deltaText,
+  summary,
+  weekday,
+} from './logic.js';
+
+const VERSION = '0.1.0';
+const DESIGN_W = 1280;
+const DESIGN_H = 1024;
+const HOUR = 3600000;
+
+const P = {
+  car: '<path d="M5 17h14M6 17v2M18 17v2M4 13l2-5a2 2 0 0 1 1.9-1.4h8.2A2 2 0 0 1 18 8l2 5v4H4z"/><path d="M7.5 14h.01M16.5 14h.01"/>',
+  node: '<path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="3"/>',
+  clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  chart: '<path d="M4 19h16M6 16l4-5 3 3 5-7"/>',
+};
+const ic = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || ''}</svg>`;
+const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** Große Zahl mit Einheit: „13 Min.“ oder ab 100 Minuten „5:08 Std.“ */
+const bigNum = (v) => (v === null ? '–' : v >= 100 ? `${fmtShort(v)}<small>Std.</small>` : `${Math.round(v)}<small>Min.</small>`);
+
+const STYLE = `
+:host{display:block;position:relative;overflow:hidden;box-sizing:border-box;font-family:Inter,Roboto,system-ui,sans-serif;background:var(--bg);
+  --bg:#F2F4F6;--card:#FFFFFF;--inner:#EEF1F4;--line:#D9DFE5;--text:#16202A;--muted:#55626E;--border:#B5C0CA;
+  --accent:#F2B544;--good:#1E9E7A;--warn:#C98A00;--bad:#D64545}
+:host([data-theme="dark"]){--bg:#0F1418;--card:#182028;--inner:#1F2933;--line:#26313B;--text:#E8EEF2;--muted:#9AA8B4;--border:#33414D;
+  --good:#5FD4B1;--warn:#F2B544;--bad:#FF6B6B}
+*{box-sizing:border-box;margin:0}
+.stage{position:absolute;left:0;top:0;width:${DESIGN_W}px;height:${DESIGN_H}px;transform-origin:0 0;padding:16px;display:grid;gap:12px;
+  grid-template-columns:456px minmax(0,1fr);grid-template-rows:96px minmax(0,1fr);background:var(--bg);color:var(--text);font-size:13px;line-height:1.3}
+.c{background:var(--card);border-radius:12px;padding:16px;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;position:relative}
+h3{font-size:11.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:8px;min-height:22px;white-space:nowrap}
+h3 .r{margin-left:auto;letter-spacing:0;text-transform:none;font-weight:600}
+.num{font-variant-numeric:tabular-nums}
+.mu{color:var(--muted)}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;border:0;background:none;padding:0;text-align:left}
+.pill{font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;background:var(--inner);color:var(--muted);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pill.good{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
+.pill.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.pill.bad{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+
+.head{grid-column:1/3;flex-direction:row;align-items:center;gap:18px;padding:14px 22px}
+.head .ico{width:52px;height:52px;border-radius:12px;background:var(--inner);display:grid;place-items:center;flex:none}
+.head .ico svg{width:28px;height:28px}
+.head .t{flex:1;min-width:0}
+.head .t b{font-size:26px;font-weight:700;display:block}
+.head .t span{font-size:15px;font-weight:600;display:block;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head .t span.good{color:var(--good)}.head .t span.warn{color:var(--warn)}.head .t span.bad{color:var(--bad)}
+.head .clock{text-align:right}
+.head .clock b{font-size:34px;font-weight:700;display:block;line-height:1}
+.head .clock span{font-size:13px;color:var(--muted)}
+
+.list{padding:12px 10px 10px}
+.list h3{padding:0 8px}
+.list .grp+.grp{margin-top:10px}
+.rows{overflow-y:auto;min-height:0;flex:1;scrollbar-width:none}
+.rows::-webkit-scrollbar{display:none}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 80px 66px 76px;align-items:center;gap:10px;width:100%;min-height:44px;padding:5px 8px;border-radius:10px}
+.row+.row{border-top:1px solid var(--line)}
+.row.sel{background:var(--inner);border-top-color:transparent}
+.row.sel+.row{border-top-color:transparent}
+.row .nm{min-width:0}
+.row .nm b{display:block;font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .nm span{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .v{font-size:20px;font-weight:700;text-align:right;white-space:nowrap}
+.row .v small{font-size:11px;font-weight:600;color:var(--muted);margin-left:2px}
+.row .d{justify-self:end}
+.spark{width:80px;height:28px;display:block}
+.spark path{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-linejoin:round}
+.spark .area{fill:color-mix(in srgb,var(--muted) 12%,transparent);stroke:none}
+.spark.good path{stroke:var(--good)}.spark.good .area{fill:color-mix(in srgb,var(--good) 12%,transparent)}
+.spark.warn path{stroke:var(--warn)}.spark.warn .area{fill:color-mix(in srgb,var(--warn) 14%,transparent)}
+.spark.bad path{stroke:var(--bad)}.spark.bad .area{fill:color-mix(in srgb,var(--bad) 12%,transparent)}
+
+.det{padding:18px 20px;gap:14px}
+.top{display:flex;align-items:flex-start;gap:16px}
+.top .nm{flex:1;min-width:0}
+.top .nm b{font-size:28px;font-weight:700;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .nm span{display:block;font-size:13.5px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .nm .facts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.top .big{text-align:right}
+.top .big b{font-size:64px;font-weight:700;line-height:.95;display:block}
+.top .big b small{font-size:20px;color:var(--muted);font-weight:600;margin-left:4px}
+.top .big b.good{color:var(--good)}.top .big b.warn{color:var(--warn)}.top .big b.bad{color:var(--bad)}
+.top .big span{font-size:13px;color:var(--muted);display:block;margin-top:6px}
+.box{background:var(--inner);border-radius:10px;padding:12px 14px}
+.chart{display:block;width:100%;height:250px}
+.chart .grid line{stroke:var(--line);stroke-width:1}
+.chart text{fill:var(--muted);font-size:11px;font-family:inherit}
+.chart .typ{fill:none;stroke:var(--muted);stroke-width:2;stroke-dasharray:5 5}
+.chart .act{fill:none;stroke:var(--text);stroke-width:2.4;stroke-linejoin:round}
+.chart .now{stroke:var(--accent);stroke-width:2}
+.chart .dot{fill:var(--accent)}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:18px;height:0;border-top:2.4px solid var(--text);vertical-align:middle;margin-right:6px}
+.legend i.d{border-top:2px dashed var(--muted)}
+.legend i.n{border-top:2px solid var(--accent)}
+.hm{display:grid;grid-template-columns:30px repeat(24,minmax(0,1fr));gap:2px}
+.hm .h{font-size:10.5px;color:var(--muted);text-align:center;height:16px}
+.hm .w{font-size:11.5px;font-weight:700;color:var(--muted);display:flex;align-items:center}
+.hm .w.today{color:var(--text)}
+.hm .x{height:27px;border-radius:4px;display:grid;place-items:center;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;background:var(--card);color:var(--muted)}
+.hm .x.good{background:color-mix(in srgb,var(--good) 20%,var(--card));color:var(--text)}
+.hm .x.warn{background:color-mix(in srgb,var(--warn) 34%,var(--card));color:var(--text)}
+.hm .x.bad{background:color-mix(in srgb,var(--bad) 40%,var(--card));color:var(--text)}
+.hm .x.cur{outline:2.5px solid var(--accent);outline-offset:-1px}
+.next{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px}
+.next div{background:var(--card);border-radius:8px;padding:7px 2px 6px;text-align:center}
+.next div b{display:block;font-size:17px;font-weight:700}
+.next div span{display:block;font-size:11px;color:var(--muted)}
+.next div.best{box-shadow:inset 0 0 0 2px var(--good)}
+.next div.worst{box-shadow:inset 0 0 0 2px var(--bad)}
+.next div.best span,.next div.worst span{font-weight:700}
+.next div.best span{color:var(--good)}.next div.worst span{color:var(--bad)}
+.hint{font-size:12.5px;color:var(--muted);margin-top:8px}
+.empty{flex:1;display:grid;place-items:center;text-align:center;color:var(--muted);font-size:14px;padding:20px}
+`;
+
+class HaWazeCard extends HTMLElement {
+  setConfig(config) {
+    if (config && config.entities !== undefined && !Array.isArray(config.entities)) {
+      throw new Error('ha-waze-card: "entities" muss eine Liste sein, z. B. - sensor.waze_home_schule');
+    }
+    this._config = { theme: 'light', days: 28, ...(config || {}) };
+    this._routes = null;
+    this._loaded = 0;
+    this._queue();
+  }
+
+  set hass(hass) {
+    const old = this._hass;
+    this._hass = hass;
+    if (!this._config) return;
+    if (!old || old.entities !== hass.entities) this._routes = null;
+    if (this.isConnected && !this._root) this._build();
+    if (Date.now() - this._loaded > 5 * 60000) this._load();
+    this._queue();
+  }
+
+  getCardSize() {
+    return 12;
+  }
+
+  connectedCallback() {
+    if (this._hass && this._config && !this._root) this._build();
+    this._timer = setInterval(() => { this._load(); this._queue(); }, 5 * 60000);
+    this._clock = setInterval(() => this._queue(), 30000);
+    if (typeof ResizeObserver !== 'undefined' && this._root && !this._ro) {
+      this._ro = new ResizeObserver(() => this._fit());
+      this._ro.observe(this);
+    }
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._timer);
+    clearInterval(this._clock);
+    if (this._ro) this._ro.disconnect();
+    this._ro = null;
+  }
+
+  _build() {
+    if (!this.shadowRoot) this.attachShadow({ mode: 'open' });
+    this.style.height = String(this._config.height || 'calc(100vh - var(--header-height, 56px))');
+    this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="stage" id="stage"></div>`;
+    this._root = this.shadowRoot;
+    this._stage = this._root.getElementById('stage');
+    this._root.addEventListener('click', (ev) => this._onClick(ev));
+    if (typeof ResizeObserver !== 'undefined') {
+      this._ro = new ResizeObserver(() => this._fit());
+      this._ro.observe(this);
+    }
+  }
+
+  /** Die Entwurfsfläche 1280 × 1024 als Ganzes auf die verfügbare Größe skalieren und mittig setzen. */
+  _fit() {
+    const w = this.clientWidth;
+    const h = this.clientHeight;
+    if (!w || !h || !this._stage) return;
+    const k = Math.min(w / DESIGN_W, h / DESIGN_H);
+    this._stage.style.transform = `translate(${Math.max(0, (w - DESIGN_W * k) / 2)}px, ${Math.max(0, (h - DESIGN_H * k) / 2)}px) scale(${k})`;
+  }
+
+  _queue() {
+    if (this._raf || !this._root) return;
+    this._raf = requestAnimationFrame(() => {
+      this._raf = null;
+      try {
+        this._render();
+      } catch (e) {
+        console.error('ha-waze-card:', e);
+      }
+    });
+  }
+
+  _getRoutes() {
+    if (!this._routes) this._routes = findRoutes(this._hass, this._config);
+    return this._routes;
+  }
+
+  /** Verlauf der letzten 24 Stunden und Stundenmittel der letzten Wochen holen. */
+  async _load() {
+    if (!this._hass || !this._config || this._loading) return;
+    const ids = this._getRoutes().map((r) => r.id);
+    if (!ids.length) return;
+    this._loading = true;
+    this._loaded = Date.now();
+    const now = new Date();
+    try {
+      const hist = await this._hass.callWS({
+        type: 'history/history_during_period',
+        start_time: new Date(now.getTime() - 24 * HOUR).toISOString(),
+        end_time: now.toISOString(),
+        entity_ids: ids,
+        minimal_response: true,
+        no_attributes: true,
+        significant_changes_only: false,
+      });
+      this._hist = {};
+      for (const id of ids) this._hist[id] = historyPoints(hist && hist[id]);
+    } catch (e) {
+      console.warn('ha-waze-card: Verlauf nicht geladen', e);
+    }
+    try {
+      const days = Math.max(1, Number(this._config.days) || 28);
+      const stats = await this._hass.callWS({
+        type: 'recorder/statistics_during_period',
+        start_time: new Date(now.getTime() - days * 24 * HOUR).toISOString(),
+        end_time: now.toISOString(),
+        statistic_ids: ids,
+        period: 'hour',
+        types: ['mean'],
+      });
+      this._prof = {};
+      for (const id of ids) this._prof[id] = buildProfile(stats && stats[id]);
+    } catch (e) {
+      console.warn('ha-waze-card: Statistik nicht geladen', e);
+    }
+    this._loading = false;
+    this._queue();
+  }
+
+  _rows(now) {
+    const states = this._hass.states;
+    return this._getRoutes().map((r) => {
+      const s = states[r.id];
+      const cur = minutes(s);
+      const prof = this._prof && this._prof[r.id];
+      let typ = typicalAt(prof, now);
+      if ((typ === null || typ === undefined) && this._hist && this._hist[r.id] && this._hist[r.id].length > 6) {
+        const v = this._hist[r.id].map((p) => p.v).sort((a, b) => a - b);
+        typ = v[Math.floor(v.length / 2)];
+      }
+      const a = (s && s.attributes) || {};
+      return { ...r, state: s, cur, typ: typ === undefined ? null : typ, level: level(cur, typ), dist: parseFloat(a.distance), via: a.route || '', prof };
+    });
+  }
+
+  _render() {
+    const h = this._hass;
+    const c = this._config;
+    if (!h || !c || !this._stage) return;
+    const dark = c.theme === 'dark' || (c.theme === 'auto' && h.themes && h.themes.darkMode);
+    this.setAttribute('data-theme', dark ? 'dark' : 'light');
+    this._fit();
+    const now = this._now ? this._now() : new Date();
+    const rows = this._rows(now);
+    if (!rows.length) {
+      this._stage.innerHTML = `<div class="c head">${this._headHtml(now, { text: 'Keine Waze-Strecken gefunden', tone: 'none' })}</div>
+        <div class="c" style="grid-column:1/3"><div class="empty">Keine Sensoren der Integration „Waze-Fahrzeit“ gefunden.<br>Unter <b>entities</b> lassen sie sich auch einzeln eintragen.</div></div>`;
+      return;
+    }
+    if (!this._sel || !rows.some((r) => r.id === this._sel)) this._sel = (rows.find((r) => r.id === c.selected) || rows[0]).id;
+    const sel = rows.find((r) => r.id === this._sel);
+    this._stage.innerHTML = `<div class="c head">${this._headHtml(now, summary(rows))}</div>
+      <div class="c list">${this._listHtml(rows)}</div>
+      <div class="c det">${this._detailHtml(sel, now)}</div>`;
+  }
+
+  _headHtml(now, sum) {
+    const date = now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+    return `<div class="ico">${ic('car')}</div>
+      <div class="t"><b>${esc(this._config.title || 'Fahrzeiten ab Home')}</b><span class="${sum.tone}">${esc(sum.text)}</span></div>
+      <div class="clock"><b class="num">${hhmm(now)}</b><span>${esc(date)}</span></div>`;
+  }
+
+  _listHtml(rows) {
+    const groups = [
+      ['Ziele', rows.filter((r) => !r.node)],
+      ['Autobahnkreuze', rows.filter((r) => r.node)],
+    ].filter(([, list]) => list.length);
+    const row = (r) => {
+      const sub = [r.roads, Number.isFinite(r.dist) ? `${Math.round(r.dist)} km` : ''].filter(Boolean).join(' · ');
+      const pill = r.level === 'none' ? '' : `<span class="pill ${r.level}">${esc(deltaText(r.cur, r.typ))}</span>`;
+      return `<button class="row${r.id === this._sel ? ' sel' : ''}" data-a="sel" data-id="${esc(r.id)}">
+        <span class="nm"><b>${esc(r.name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span>
+        ${this._spark(this._hist && this._hist[r.id], r.level)}
+        <span class="v num">${bigNum(r.cur)}</span>
+        <span class="d">${pill}</span></button>`;
+    };
+    return `<div class="rows">${groups.map(([t, list]) => `<div class="grp"><h3>${t}<span class="r">jetzt · ggü. üblich</span></h3>${list.map(row).join('')}</div>`).join('')}</div>`;
+  }
+
+  _spark(pts, lvl) {
+    const W = 80;
+    const H = 28;
+    if (!pts || pts.length < 2) return `<svg class="spark" viewBox="0 0 ${W} ${H}"></svg>`;
+    const t1 = pts[pts.length - 1].t;
+    const t0 = t1 - 24 * HOUR;
+    const vs = pts.map((p) => p.v);
+    const lo = Math.min(...vs);
+    const hi = Math.max(...vs, lo + 1);
+    const xy = pts.filter((p) => p.t >= t0).map((p) => [((p.t - t0) / (t1 - t0)) * W, H - 2 - ((p.v - lo) / (hi - lo)) * (H - 4)]);
+    if (xy.length < 2) return `<svg class="spark" viewBox="0 0 ${W} ${H}"></svg>`;
+    const line = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
+    return `<svg class="spark ${lvl}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path class="area" d="${line}L${xy[xy.length - 1][0].toFixed(1)} ${H}L${xy[0][0].toFixed(1)} ${H}Z"/><path d="${line}"/></svg>`;
+  }
+
+  _detailHtml(r, now) {
+    const sub = [r.roads, Number.isFinite(r.dist) ? `${r.dist.toFixed(1).replace('.', ',')} km` : '', r.via ? `über ${r.via}` : ''].filter(Boolean).join(' · ');
+    const arrive = r.cur === null ? '' : hhmm(new Date(now.getTime() + r.cur * 60000));
+    const facts = [
+      r.typ !== null ? `<span class="pill">üblich jetzt ${esc(fmtMin(r.typ))}</span>` : '',
+      r.level !== 'none' ? `<span class="pill ${r.level}">${esc(deltaText(r.cur, r.typ))}</span>` : '',
+      arrive ? `<span class="pill">Ankunft ${arrive}</span>` : '',
+    ].join('');
+    const prof = r.prof;
+    const hasProf = prof && prof.samples > 0;
+    const nx = hasProf ? nextHours(prof, now, 12) : null;
+    let hint = '';
+    if (nx && nx.best && nx.worst && nx.worst.v - nx.best.v >= 2) {
+      hint = `Am schnellsten um ${String(nx.best.hour).padStart(2, '0')} Uhr (${fmtMin(nx.best.v)}), am langsamsten um ${String(nx.worst.hour).padStart(2, '0')} Uhr (${fmtMin(nx.worst.v)}).`;
+    } else if (nx) {
+      hint = 'In den nächsten Stunden kaum Unterschied.';
+    }
+    const days = Math.max(1, Number(this._config.days) || 28);
+    return `<div class="top">
+        <div class="nm"><b>${esc(r.name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}<div class="facts">${facts}</div></div>
+        <button class="big" data-a="more" data-id="${esc(r.id)}"><b class="num ${r.level}">${bigNum(r.cur)}</b><span>ab Home, gerade eben</span></button>
+      </div>
+      <div class="box"><h3>${ic('chart')}Verlauf · letzte 18 Std. und die nächsten 6</h3>${this._chart(r, now)}
+        <div class="legend"><span><i></i>gemessen</span><span><i class="d"></i>üblich an diesem Wochentag</span><span><i class="n"></i>jetzt</span></div></div>
+      <div class="box"><h3>${ic('clock')}Wann wie lange<span class="r mu">Minuten je Stunde · Mittel der letzten ${days} Tage</span></h3>
+        ${hasProf ? this._heatmap(prof, now) : `<div class="empty">Noch keine Statistik. Home Assistant bildet sie stündlich, nach einem Tag steht hier das erste Bild, nach einer Woche jeder Wochentag.</div>`}</div>
+      <div class="box"><h3>${ic('flag')}Abfahrt in den nächsten Stunden<span class="r mu">üblich</span></h3>
+        ${nx ? `${this._next(nx)}<div class="hint">${esc(hint)}</div>` : '<div class="hint">Sobald Statistik da ist, steht hier, wann sich die Abfahrt lohnt.</div>'}</div>`;
+  }
+
+  _chart(r, now) {
+    const W = 740;
+    const H = 250;
+    const L = 30;
+    const B = 20;
+    const T = 6;
+    const t0 = now.getTime() - 18 * HOUR;
+    const t1 = now.getTime() + 6 * HOUR;
+    const x = (t) => L + ((t - t0) / (t1 - t0)) * (W - L - 4);
+    const pts = ((this._hist && this._hist[r.id]) || []).filter((p) => p.t >= t0);
+    if (r.cur !== null) pts.push({ t: now.getTime(), v: r.cur });
+    const typ = [];
+    if (r.prof && r.prof.samples) {
+      const start = new Date(t0);
+      start.setMinutes(0, 0, 0);
+      for (let t = start.getTime(); t <= t1 + HOUR; t += HOUR) {
+        const v = typicalAt(r.prof, new Date(t));
+        if (v !== null && v !== undefined) typ.push({ t: t + HOUR / 2, v });
+      }
+    }
+    const all = pts.map((p) => p.v).concat(typ.map((p) => p.v));
+    if (!all.length) return '<div class="empty" style="height:250px">Noch kein Verlauf.</div>';
+    let lo = Math.floor(Math.min(...all) - 1);
+    let hi = Math.ceil(Math.max(...all) + 1);
+    if (hi - lo < 4) { lo -= 2; hi += 2; }
+    lo = Math.max(0, lo);
+    const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    const path = (list) => list.filter((p) => p.t >= t0 && p.t <= t1).map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`).join('');
+    const step = hi - lo > 30 ? 10 : hi - lo > 12 ? 5 : 2;
+    let grid = '';
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+      grid += `<line x1="${L}" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${v}</text>`;
+    }
+    const first = new Date(t0);
+    first.setMinutes(0, 0, 0);
+    let labels = '';
+    for (let t = first.getTime() + HOUR; t < t1; t += HOUR) {
+      const d = new Date(t);
+      if (d.getHours() % 3) continue;
+      labels += `<text x="${x(t).toFixed(1)}" y="${H - 4}" text-anchor="middle">${d.getHours() === 0 ? WEEKDAYS[weekday(d)] : `${d.getHours()}:00`}</text>`;
+    }
+    const nx = x(now.getTime());
+    const cy = r.cur !== null ? `<circle class="dot" cx="${nx.toFixed(1)}" cy="${y(r.cur).toFixed(1)}" r="5"/>` : '';
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><g class="grid">${grid}</g>${labels}
+      ${typ.length ? `<path class="typ" d="${path(typ)}"/>` : ''}${pts.length > 1 ? `<path class="act" d="${path(pts)}"/>` : ''}
+      <line class="now" x1="${nx.toFixed(1)}" x2="${nx.toFixed(1)}" y1="${T}" y2="${H - B}"/>${cy}</svg>`;
+  }
+
+  _heatmap(prof, now) {
+    const wd = weekday(now);
+    const hr = now.getHours();
+    let html = '<span></span>';
+    for (let h = 0; h < 24; h++) html += `<span class="h">${h % 3 ? '' : h}</span>`;
+    for (let w = 0; w < 7; w++) {
+      html += `<span class="w${w === wd ? ' today' : ''}">${WEEKDAYS[w]}</span>`;
+      for (let h = 0; h < 24; h++) {
+        const v = prof.cell[w][h];
+        html += `<span class="x ${heat(v, prof.min)}${w === wd && h === hr ? ' cur' : ''}">${fmtShort(v)}</span>`;
+      }
+    }
+    return `<div class="hm num">${html}</div>`;
+  }
+
+  _next(nx) {
+    return `<div class="next num">${nx.hours.map((x) => {
+      const cls = nx.best && x === nx.best && nx.worst.v - nx.best.v >= 2 ? 'best' : nx.worst && x === nx.worst && nx.worst.v - nx.best.v >= 2 ? 'worst' : '';
+      return `<div class="${cls}"><b>${x.v === null ? '–' : Math.round(x.v)}</b><span>${String(x.hour).padStart(2, '0')}:00</span></div>`;
+    }).join('')}</div>`;
+  }
+
+  _onClick(ev) {
+    const el = ev.composedPath().find((n) => n.dataset && n.dataset.a);
+    if (!el) return;
+    if (el.dataset.a === 'sel') {
+      this._sel = el.dataset.id;
+      this._queue();
+    } else if (el.dataset.a === 'more') {
+      this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: el.dataset.id }, bubbles: true, composed: true }));
+    }
+  }
+
+  static getStubConfig() {
+    return { theme: 'auto' };
+  }
+}
+
+if (!customElements.get('ha-waze-card')) {
+  customElements.define('ha-waze-card', HaWazeCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: 'ha-waze-card',
+    name: 'Waze-Fahrzeiten fürs Wall Panel',
+    description: 'Alle Waze-Strecken ab Home: jetzt, üblich, Verlauf und wann man wie lange braucht.',
+  });
+  console.info(`%c ha-waze-card ${VERSION} `, 'background:#1E9E7A;color:#fff;border-radius:3px');
+}
