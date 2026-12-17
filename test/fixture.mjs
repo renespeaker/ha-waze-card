@@ -35,7 +35,7 @@ function load(d) {
 let seed = 7;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
-export function makeHass({ dark = false, empty = false } = {}) {
+export function makeHass({ dark = false, empty = false, down = false } = {}) {
   const states = {};
   const entities = {};
   const hist = {};
@@ -44,7 +44,9 @@ export function makeHass({ dark = false, empty = false } = {}) {
     entities[id] = { entity_id: id, platform: 'waze_travel_time' };
     const jam = id.includes('koln_hbf') || id.includes('gremberg') ? 1.25 : id.includes('bn_hbf') ? 1.12 : 1;
     const cur = Math.round(free * load(NOW) * jam * 10) / 10;
-    states[id] = { entity_id: id, state: String(cur), attributes: { friendly_name: name, unit_of_measurement: 'min', device_class: 'duration', duration: cur, distance: km, route, origin: 'Home', destination: name } };
+    states[id] = down
+      ? { entity_id: id, state: 'unavailable', attributes: { friendly_name: name } }
+      : { entity_id: id, state: String(cur), attributes: { friendly_name: name, unit_of_measurement: 'min', device_class: 'duration', duration: cur, distance: km, route, origin: 'Home', destination: name } };
     hist[id] = [];
     for (let t = NOW.getTime() - 24 * HOUR; t < NOW.getTime(); t += 5 * 60000) {
       const v = free * load(new Date(t)) * (1 + (rnd() - 0.5) * 0.08) * (t > NOW.getTime() - HOUR ? jam : 1);
