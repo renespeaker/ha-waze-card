@@ -1,4 +1,4 @@
-# ha-waze-card
+# Fahrzeit (ha-waze-card)
 
 Eine Seite für Home Assistant, gebaut für ein Wall Panel (1280 × 1024, quer): alle Strecken der Integration **Waze-Fahrzeit**, jeweils ab Home. Man sieht auf einen Blick, wie lange jede Fahrt gerade dauert, ob das mehr ist als üblich, und für die ausgewählte Strecke, **zu welcher Uhrzeit man wie lange braucht**.
 
@@ -26,7 +26,7 @@ Die übliche Zeit kommt aus der Langzeit-Statistik von Home Assistant (Stundenmi
 
 1. HACS → Menü oben rechts → **Benutzerdefinierte Repositories**.
 2. `https://github.com/renespeaker/ha-waze-card` eintragen, Typ **Dashboard**.
-3. „Waze-Fahrzeiten fürs Wall Panel“ herunterladen und den Browser neu laden.
+3. „Fahrzeit“ herunterladen und den Browser neu laden.
 
 Ohne HACS: `dist/ha-waze-card.js` nach `/config/www/` kopieren und unter Einstellungen → Dashboards → Ressourcen als `/local/ha-waze-card.js` (JavaScript-Modul) eintragen.
 
@@ -36,8 +36,8 @@ Die Karte braucht eine Ansicht vom Typ **Panel (eine Karte)**:
 
 ```yaml
 type: panel
-title: Fahrzeiten
-path: fahrzeiten
+title: Fahrzeit
+path: fahrzeit
 cards:
   - type: custom:ha-waze-card
     theme: auto
@@ -48,7 +48,7 @@ Das reicht: Die Karte findet alle Sensoren der Waze-Integration selbst und kürz
 | Option | Bedeutung |
 |---|---|
 | `theme` | `light` (Standard), `dark` oder `auto` (folgt Home Assistant) |
-| `title` | Überschrift, Standard „Fahrzeiten ab Home“ |
+| `title` | Überschrift, Standard „Fahrzeit“ |
 | `entities` | Liste der Strecken in fester Reihenfolge, statt alle automatisch. Auch `{ entity: sensor.x, name: Kita, group: nodes }` |
 | `names` | Namen ändern: `sensor.x: Hannover Hbf` |
 | `exclude` | Strecken ausblenden (Liste von Entitäts-IDs) |

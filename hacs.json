@@ -1,5 +1,5 @@
 {
-  "name": "Waze-Fahrzeiten fürs Wall Panel",
+  "name": "Fahrzeit",
   "filename": "ha-waze-card.js",
   "render_readme": true
 }
