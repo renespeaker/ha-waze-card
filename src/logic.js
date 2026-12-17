@@ -182,7 +182,21 @@ export function deltaText(cur, typ) {
 export function summary(rows) {
   const slow = rows.filter((r) => r.level === 'bad' || r.level === 'warn').sort((a, b) => (b.cur - b.typ) - (a.cur - a.typ));
   if (!rows.some((r) => r.cur !== null)) return { text: 'Noch keine Fahrzeiten', tone: 'none' };
+  const stale = rows.filter((r) => r.staleAt);
+  if (stale.length === rows.length) {
+    const last = new Date(Math.max(...stale.map((r) => r.staleAt.getTime())));
+    return { text: `Waze liefert gerade keine Fahrzeiten · letzter Stand ${hhmm(last)}`, tone: 'warn' };
+  }
   if (!slow.length) return { text: 'Alle Strecken frei', tone: 'good' };
   const names = slow.slice(0, 3).map((r) => `${r.name} ${deltaText(r.cur, r.typ)}`).join(' · ');
   return { text: `${slow.length === 1 ? 'Eine Strecke' : `${slow.length} Strecken`} langsamer als üblich: ${names}`, tone: slow.some((r) => r.level === 'bad') ? 'bad' : 'warn' };
+}
+
+/** Strecken sortieren: 'distance' = nächstes Ziel oben (km, sonst schnellste übliche Fahrzeit), 'name' = A–Z. */
+export function sortRows(rows, mode = 'distance') {
+  const key = (r) => (Number.isFinite(r.dist) ? r.dist : Number.isFinite(r.free) ? r.free * 0.8 : Infinity);
+  const byName = (a, b) => a.name.localeCompare(b.name, 'de');
+  if (mode === 'name') return [...rows].sort(byName);
+  if (mode === 'config') return rows;
+  return [...rows].sort((a, b) => key(a) - key(b) || byName(a, b));
 }

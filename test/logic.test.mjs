@@ -76,3 +76,20 @@ test('Zusammenfassung', () => {
   assert.equal(s.tone, 'bad');
   assert.match(s.text, /Eine Strecke langsamer als üblich: Köln Hbf \+12 Min\./);
 });
+
+test('Sortieren: nächstes Ziel oben', async () => {
+  const { sortRows } = await import('../src/logic.js');
+  const rows = [
+    { name: 'Köln Hbf', dist: 29.4 },
+    { name: 'KiTa', dist: 1.3 },
+    { name: 'Neu', dist: NaN, free: 3 },
+    { name: 'Unbekannt', dist: NaN },
+  ];
+  assert.deepEqual(sortRows(rows).map((r) => r.name), ['KiTa', 'Neu', 'Köln Hbf', 'Unbekannt']);
+  assert.deepEqual(sortRows(rows, 'name').map((r) => r.name), ['KiTa', 'Köln Hbf', 'Neu', 'Unbekannt']);
+});
+
+test('Waze liefert nichts', () => {
+  const s = summary([{ name: 'A', cur: 9, typ: 9, level: 'good', staleAt: new Date('2026-12-17T13:45:00+01:00') }]);
+  assert.equal(s.text, 'Waze liefert gerade keine Fahrzeiten · letzter Stand 13:45');
+});

@@ -184,13 +184,27 @@ function deltaText(cur, typ) {
 function summary(rows) {
   const slow = rows.filter((r) => r.level === 'bad' || r.level === 'warn').sort((a, b) => (b.cur - b.typ) - (a.cur - a.typ));
   if (!rows.some((r) => r.cur !== null)) return { text: 'Noch keine Fahrzeiten', tone: 'none' };
+  const stale = rows.filter((r) => r.staleAt);
+  if (stale.length === rows.length) {
+    const last = new Date(Math.max(...stale.map((r) => r.staleAt.getTime())));
+    return { text: `Waze liefert gerade keine Fahrzeiten · letzter Stand ${hhmm(last)}`, tone: 'warn' };
+  }
   if (!slow.length) return { text: 'Alle Strecken frei', tone: 'good' };
   const names = slow.slice(0, 3).map((r) => `${r.name} ${deltaText(r.cur, r.typ)}`).join(' · ');
   return { text: `${slow.length === 1 ? 'Eine Strecke' : `${slow.length} Strecken`} langsamer als üblich: ${names}`, tone: slow.some((r) => r.level === 'bad') ? 'bad' : 'warn' };
 }
 
+/** Strecken sortieren: 'distance' = nächstes Ziel oben (km, sonst schnellste übliche Fahrzeit), 'name' = A–Z. */
+function sortRows(rows, mode = 'distance') {
+  const key = (r) => (Number.isFinite(r.dist) ? r.dist : Number.isFinite(r.free) ? r.free * 0.8 : Infinity);
+  const byName = (a, b) => a.name.localeCompare(b.name, 'de');
+  if (mode === 'name') return [...rows].sort(byName);
+  if (mode === 'config') return rows;
+  return [...rows].sort((a, b) => key(a) - key(b) || byName(a, b));
+}
 
-const VERSION = '0.1.2';
+
+const VERSION = '0.1.3';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HOUR = 3600000;
@@ -255,6 +269,10 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .row .v{font-size:20px;font-weight:700;text-align:right;white-space:nowrap}
 .row .v small{font-size:11px;font-weight:600;color:var(--muted);margin-left:2px}
 .row .d{justify-self:end}
+.row .v.old{color:var(--muted)}
+.sort{display:flex;gap:4px}
+.sort button{font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:14px;color:var(--muted);border:1px solid var(--line)}
+.sort button.on{background:var(--text);color:var(--card);border-color:var(--text)}
 .spark{width:80px;height:28px;display:block}
 .spark path{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-linejoin:round}
 .spark .area{fill:color-mix(in srgb,var(--muted) 12%,transparent);stroke:none}
@@ -433,7 +451,7 @@ class HaWazeCard extends HTMLElement {
     const states = this._hass.states;
     return this._getRoutes().map((r) => {
       const s = states[r.id];
-      const cur = minutes(s);
+      const live = minutes(s);
       const prof = this._prof && this._prof[r.id];
       let typ = typicalAt(prof, now);
       if ((typ === null || typ === undefined) && this._hist && this._hist[r.id] && this._hist[r.id].length > 6) {
@@ -441,8 +459,40 @@ class HaWazeCard extends HTMLElement {
         typ = v[Math.floor(v.length / 2)];
       }
       const a = (s && s.attributes) || {};
-      return { ...r, state: s, cur, typ: typ === undefined ? null : typ, level: level(cur, typ), dist: parseFloat(a.distance), via: a.route || '', prof };
+      // Liefert Waze gerade nichts (unavailable), den letzten Wert aus dem Verlauf zeigen.
+      let cur = live;
+      let staleAt = null;
+      const hist = this._hist && this._hist[r.id];
+      if (cur === null && hist && hist.length) {
+        cur = hist[hist.length - 1].v;
+        staleAt = new Date(hist[hist.length - 1].t);
+      }
+      let dist = parseFloat(a.distance);
+      const cache = this._distCache();
+      if (Number.isFinite(dist)) {
+        if (cache[r.id] !== dist) { cache[r.id] = dist; this._distSave(); }
+      } else if (Number.isFinite(cache[r.id])) dist = cache[r.id];
+      const t = typ === undefined ? null : typ;
+      return { ...r, state: s, cur, staleAt, typ: t, level: level(cur, t), dist, free: prof && prof.min, via: a.route || '', prof };
     });
+  }
+
+  _distCache() {
+    if (!this._dist) {
+      try { this._dist = JSON.parse(localStorage.getItem('ha-waze-card:dist') || '{}'); } catch (e) { this._dist = {}; }
+    }
+    return this._dist;
+  }
+
+  _distSave() {
+    try { localStorage.setItem('ha-waze-card:dist', JSON.stringify(this._dist)); } catch (e) { /* egal */ }
+  }
+
+  _sortMode() {
+    if (this._sort) return this._sort;
+    let m = null;
+    try { m = localStorage.getItem('ha-waze-card:sort'); } catch (e) { /* egal */ }
+    return m || this._config.sort || (Array.isArray(this._config.entities) && this._config.entities.length ? 'config' : 'distance');
   }
 
   _render() {
@@ -474,20 +524,21 @@ class HaWazeCard extends HTMLElement {
   }
 
   _listHtml(rows) {
+    const mode = this._sortMode();
     const groups = [
-      ['Ziele', rows.filter((r) => !r.node)],
-      ['Autobahnkreuze', rows.filter((r) => r.node)],
+      ['Ziele', sortRows(rows.filter((r) => !r.node), mode)],
+      ['Autobahnkreuze', sortRows(rows.filter((r) => r.node), mode)],
     ].filter(([, list]) => list.length);
     const row = (r) => {
-      const sub = [r.roads, Number.isFinite(r.dist) ? `${Math.round(r.dist)} km` : ''].filter(Boolean).join(' · ');
+      const sub = [r.roads, Number.isFinite(r.dist) ? `${r.dist < 10 ? r.dist.toFixed(1).replace('.', ',') : Math.round(r.dist)} km` : '', r.staleAt ? `Stand ${hhmm(r.staleAt)}` : ''].filter(Boolean).join(' · ');
       const pill = r.level === 'none' ? '' : `<span class="pill ${r.level}">${esc(deltaText(r.cur, r.typ))}</span>`;
       return `<button class="row${r.id === this._sel ? ' sel' : ''}" data-a="sel" data-id="${esc(r.id)}">
         <span class="nm"><b>${esc(r.name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span>
         ${this._spark(this._hist && this._hist[r.id], r.level)}
-        <span class="v num">${bigNum(r.cur)}</span>
+        <span class="v num${r.staleAt ? ' old' : ''}">${bigNum(r.cur)}</span>
         <span class="d">${pill}</span></button>`;
     };
-    return `<div class="rows">${groups.map(([t, list]) => `<div class="grp"><h3>${t}<span class="r">jetzt · ggü. üblich</span></h3>${list.map(row).join('')}</div>`).join('')}</div>`;
+    return `<div class="rows">${groups.map(([t, list], i) => `<div class="grp"><h3>${t}${i ? '' : `<span class="r sort"><button data-a="sort" data-m="distance" class="${mode === 'distance' ? 'on' : ''}">nächste oben</button><button data-a="sort" data-m="name" class="${mode === 'name' ? 'on' : ''}">A–Z</button></span>`}</h3>${list.map(row).join('')}</div>`).join('')}</div>`;
   }
 
   _spark(pts, lvl) {
@@ -507,7 +558,7 @@ class HaWazeCard extends HTMLElement {
 
   _detailHtml(r, now) {
     const sub = [r.roads, Number.isFinite(r.dist) ? `${r.dist.toFixed(1).replace('.', ',')} km` : '', r.via ? `über ${r.via}` : ''].filter(Boolean).join(' · ');
-    const arrive = r.cur === null ? '' : hhmm(new Date(now.getTime() + r.cur * 60000));
+    const arrive = r.cur === null || r.staleAt ? '' : hhmm(new Date(now.getTime() + r.cur * 60000));
     const facts = [
       r.typ !== null ? `<span class="pill">üblich jetzt ${esc(fmtMin(r.typ))}</span>` : '',
       r.level !== 'none' ? `<span class="pill ${r.level}">${esc(deltaText(r.cur, r.typ))}</span>` : '',
@@ -525,7 +576,7 @@ class HaWazeCard extends HTMLElement {
     const days = Math.max(1, Number(this._config.days) || 28);
     return `<div class="top">
         <div class="nm"><b>${esc(r.name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}<div class="facts">${facts}</div></div>
-        <button class="big" data-a="more" data-id="${esc(r.id)}"><b class="num ${r.level}">${bigNum(r.cur)}</b><span>ab Home, gerade eben</span></button>
+        <button class="big" data-a="more" data-id="${esc(r.id)}"><b class="num ${r.staleAt ? '' : r.level}">${bigNum(r.cur)}</b><span>${r.staleAt ? `Waze liefert gerade nichts · Stand ${hhmm(r.staleAt)}` : 'ab Home, gerade eben'}</span></button>
       </div>
       <div class="box"><h3>${ic('chart')}Verlauf · letzte 18 Std. und die nächsten 6</h3>${this._chart(r, now)}
         <div class="legend"><span><i></i>gemessen</span><span><i class="d"></i>üblich an diesem Wochentag</span><span><i class="n"></i>jetzt</span></div></div>
@@ -610,6 +661,10 @@ class HaWazeCard extends HTMLElement {
     if (!el) return;
     if (el.dataset.a === 'sel') {
       this._sel = el.dataset.id;
+      this._queue();
+    } else if (el.dataset.a === 'sort') {
+      this._sort = el.dataset.m;
+      try { localStorage.setItem('ha-waze-card:sort', this._sort); } catch (e) { /* egal */ }
       this._queue();
     } else if (el.dataset.a === 'more') {
       this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: el.dataset.id }, bubbles: true, composed: true }));
