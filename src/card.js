@@ -16,7 +16,7 @@ import {
   weekday,
 } from './logic.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HOUR = 3600000;

@@ -8,6 +8,7 @@ test('Namen kürzen', () => {
   assert.equal(shortName('Waze Home Bh Beuel Home Bh Beuel'), 'Bahnhof Beuel');
   assert.equal(shortName('Waze Home Schule Travel Time'), 'Schule');
   assert.equal(shortName('Waze Home BNLW'), 'BNLW');
+  assert.equal(shortName('Waze Home H Hbf Home H Hbf'), 'Hannover Hbf');
   assert.equal(shortName('Home Flughafen Köln/Bonn,'), 'Flughafen Köln/Bonn');
   assert.equal(shortName('Waze Home Kreuz Bonn-Nord (A555/A565) Home Kreuz Bonn-Nord (A555/A565)'), 'Kreuz Bonn-Nord (A555/A565)');
   assert.equal(shortName('', 'sensor.umgebung_waze_home_kita'), 'kita');
