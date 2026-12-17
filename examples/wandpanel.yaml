@@ -8,7 +8,7 @@ cards:
     theme: auto
     days: 28                       # Wochenprofil aus den letzten 28 Tagen
     selected: sensor.umgebung_waze_home_bnlw   # diese Strecke ist beim Öffnen ausgewählt
-    names:                         # nur nötig, wenn ein Name anders heißen soll
-      sensor.umgebung_waze_home_h_hbf_home_h_hbf: Hannover Hbf
+    # names:                       # nur nötig, wenn ein Name anders heißen soll
+    #   sensor.umgebung_waze_home_kita_home_kita: Kita
     # exclude:                     # einzelne Strecken ausblenden
     #   - sensor.umgebung_waze_home_schule_travel_time

@@ -43,7 +43,7 @@ cards:
     theme: auto
 ```
 
-Das reicht: Die Karte findet alle Sensoren der Waze-Integration selbst und kürzt ihre Namen („Waze Home BN Hbf Home BN Hbf“ → „Bonn Hbf“). Weitere Optionen ([Beispiel](examples/wandpanel.yaml)):
+Das reicht: Die Karte findet alle Sensoren der Waze-Integration selbst und kürzt ihre Namen („Waze Home BN Hbf Home BN Hbf“ → „Bonn Hbf“, „H Hbf“ → „Hannover Hbf“). Weitere Optionen ([Beispiel](examples/wandpanel.yaml)):
 
 | Option | Bedeutung |
 |---|---|

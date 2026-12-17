@@ -5,6 +5,7 @@ export const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const ABBR = [
   [/^BN Hbf$/i, 'Bonn Hbf'],
   [/^Bh Beuel$/i, 'Bahnhof Beuel'],
+  [/^H Hbf$/i, 'Hannover Hbf'],
 ];
 
 /** Anzeigenamen aus dem Namen in Home Assistant machen: „Waze Home BN Hbf Home BN Hbf“ → „Bonn Hbf“. */
