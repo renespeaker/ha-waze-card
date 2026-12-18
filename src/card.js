@@ -21,7 +21,7 @@ import {
   weekday,
 } from './logic.js';
 
-const VERSION = '0.1.5';
+const VERSION = '0.1.6';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HOUR = 3600000;
@@ -145,7 +145,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 class HaWazeCard extends HTMLElement {
   setConfig(config) {
     if (config && config.entities !== undefined && !Array.isArray(config.entities)) {
-      throw new Error('ha-waze-card: "entities" muss eine Liste sein, z. B. - sensor.waze_home_schule');
+      throw new Error('ha-waze-card: "entities" muss eine Liste sein, z. B. - sensor.waze_home_buero');
     }
     this._config = { theme: 'light', days: 28, ...(config || {}) };
     this._routes = null;

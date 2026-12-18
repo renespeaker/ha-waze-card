@@ -7,8 +7,8 @@ const card = readFileSync('dist/ha-waze-card.js', 'utf8');
 const fixture = readFileSync('test/fixture.mjs', 'utf8').replace(/^export /gm, '');
 const shots = [
   ['docs/vorschau.png', { dark: false }, null],
-  ['docs/vorschau-dunkel.png', { dark: true }, 'sensor.umgebung_waze_home_koln_hbf'],
-  ['/tmp/wz/ohne-waze.png', { down: true }, null],
+  ['docs/vorschau-dunkel.png', { dark: true }, 'sensor.waze_home_f_hbf'],
+  ['/tmp/claude-0/wz-ohne-waze.png', { down: true }, null],
 ];
 const browser = await chromium.launch();
 for (const [file, opts, sel] of shots) {
