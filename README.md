@@ -6,7 +6,7 @@ Eine Seite für Home Assistant, gebaut für ein Wall Panel (1280 × 1024, quer):
 
 ![Vorschau mit Beispieldaten, dunkel](docs/vorschau-dunkel.png)
 
-*Vorschau mit Beispieldaten.*
+*Vorschau mit ausgedachten Beispieldaten (Orte und Strecken erfunden).*
 
 Gleiches Aussehen wie die anderen Wall-Panel-Karten, hell und dunkel, siehe [docs/design-system.md](docs/design-system.md).
 
@@ -27,7 +27,7 @@ Die übliche Zeit kommt aus der Langzeit-Statistik von Home Assistant (Stundenmi
 
 1. HACS → Menü oben rechts → **Benutzerdefinierte Repositories**.
 2. `https://github.com/renespeaker/ha-waze-card` eintragen, Typ **Dashboard**.
-3. „Fahrzeit“ herunterladen und den Browser neu laden.
+3. „ha-waze-card“ herunterladen und den Browser neu laden.
 
 Ohne HACS: `dist/ha-waze-card.js` nach `/config/www/` kopieren und unter Einstellungen → Dashboards → Ressourcen als `/local/ha-waze-card.js` (JavaScript-Modul) eintragen.
 
@@ -44,18 +44,18 @@ cards:
     theme: auto
 ```
 
-Das reicht: Die Karte findet alle Sensoren der Waze-Integration selbst und kürzt ihre Namen („Waze Home BN Hbf Home BN Hbf“ → „Bonn Hbf“, „H Hbf“ → „Hannover Hbf“). Weitere Optionen ([Beispiel](examples/wandpanel.yaml)):
+Das reicht: Die Karte findet alle Sensoren der Waze-Integration selbst und kürzt ihre Namen („Waze Home Bh Mitte Home Bh Mitte“ → „Bahnhof Mitte“, „H Hbf“ → „Hannover Hbf“; Kürzel großer Städte wie H, F, K oder M werden ausgeschrieben). Weitere Optionen ([Beispiel](examples/wandpanel.yaml)):
 
 | Option | Bedeutung |
 |---|---|
 | `theme` | `light` (Standard), `dark` oder `auto` (folgt Home Assistant) |
 | `title` | Überschrift, Standard „Fahrzeit“ |
-| `entities` | Liste der Strecken in fester Reihenfolge, statt alle automatisch. Auch `{ entity: sensor.x, name: Kita, group: nodes }` |
+| `entities` | Liste der Strecken in fester Reihenfolge, statt alle automatisch. Auch `{ entity: sensor.x, name: Büro, group: nodes }` |
 | `names` | Namen ändern: `sensor.x: Hannover Hbf` |
 | `exclude` | Strecken ausblenden (Liste von Entitäts-IDs) |
 | `selected` | Strecke, die beim Öffnen ausgewählt ist, sonst die erste |
 | `sort` | `distance` (Standard: nächstes Ziel oben), `name` (A–Z) oder `config` (Reihenfolge aus `entities`) |
-| `coords` | Koordinaten, falls Waze-Ziele als Adresse eingetragen sind: `sensor.x: "50.74,7.12"`; `home:` überschreibt den Standort von Home |
+| `coords` | Koordinaten, falls Waze-Ziele als Adresse eingetragen sind: `sensor.x: "51.02,10.01"`; `home:` überschreibt den Standort von Home |
 | `days` | Wie viele Tage ins Wochenprofil eingehen, Standard 28 |
 
 ## Entwickeln

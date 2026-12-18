@@ -4,13 +4,18 @@
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
+/** Kfz-Kennzeichen großer Städte, für Kurznamen wie „H Hbf“ → „Hannover Hbf“. */
+const PLATES = {
+  AC: 'Aachen', B: 'Berlin', BN: 'Bonn', D: 'Düsseldorf', DD: 'Dresden', DO: 'Dortmund', E: 'Essen', F: 'Frankfurt',
+  H: 'Hannover', HB: 'Bremen', HH: 'Hamburg', K: 'Köln', KA: 'Karlsruhe', KO: 'Koblenz', KS: 'Kassel', L: 'Leipzig',
+  M: 'München', MS: 'Münster', MZ: 'Mainz', N: 'Nürnberg', S: 'Stuttgart', WI: 'Wiesbaden',
+};
 const ABBR = [
-  [/^BN Hbf$/i, 'Bonn Hbf'],
-  [/^Bh Beuel$/i, 'Bahnhof Beuel'],
-  [/^H Hbf$/i, 'Hannover Hbf'],
+  [/^([a-zäöü]{1,3}) hbf$/i, (m, p) => (PLATES[p.toUpperCase()] ? `${PLATES[p.toUpperCase()]} Hbf` : m)],
+  [/^bh (.+)$/i, (m, x) => `Bahnhof ${x}`],
 ];
 
-/** Anzeigenamen aus dem Namen in Home Assistant machen: „Waze Home BN Hbf Home BN Hbf“ → „Bonn Hbf“. */
+/** Anzeigenamen aus dem Namen in Home Assistant machen: „Waze Home H Hbf Home H Hbf“ → „Hannover Hbf“. */
 function shortName(name, entityId = '') {
   let s = String(name || '').trim();
   if (!s) s = String(entityId).replace(/^sensor\./, '').replace(/_/g, ' ');
@@ -23,11 +28,11 @@ function shortName(name, entityId = '') {
     if (a.toLowerCase() === b.toLowerCase()) s = a;
   }
   s = s.replace(/^home\s+/i, '').replace(/,\s*$/, '').trim() || s;
-  for (const [re, to] of ABBR) if (re.test(s)) s = to;
+  for (const [re, to] of ABBR) s = s.replace(re, to);
   return s;
 }
 
-/** „Kreuz Bonn-Nord (A555/A565)“ → { title: 'Kreuz Bonn-Nord', roads: 'A555/A565', node: true } */
+/** „Kreuz Nord (A7/A38)“ → { title: 'Kreuz Nord', roads: 'A7/A38', node: true } */
 function splitName(name) {
   const m = String(name).match(/^(.*?)\s*\(([^)]*)\)\s*$/);
   const title = m ? m[1] : String(name);
@@ -257,7 +262,7 @@ function sortRows(rows, mode = 'distance') {
 }
 
 
-const VERSION = '0.1.5';
+const VERSION = '0.1.6';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HOUR = 3600000;
@@ -381,7 +386,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 class HaWazeCard extends HTMLElement {
   setConfig(config) {
     if (config && config.entities !== undefined && !Array.isArray(config.entities)) {
-      throw new Error('ha-waze-card: "entities" muss eine Liste sein, z. B. - sensor.waze_home_schule');
+      throw new Error('ha-waze-card: "entities" muss eine Liste sein, z. B. - sensor.waze_home_buero');
     }
     this._config = { theme: 'light', days: 28, ...(config || {}) };
     this._routes = null;

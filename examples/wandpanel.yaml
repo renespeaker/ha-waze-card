@@ -7,8 +7,8 @@ cards:
   - type: custom:ha-waze-card
     theme: auto
     days: 28                       # Wochenprofil aus den letzten 28 Tagen
-    selected: sensor.umgebung_waze_home_bnlw   # diese Strecke ist beim Öffnen ausgewählt
+    selected: sensor.waze_home_buero   # diese Strecke ist beim Öffnen ausgewählt
     # names:                       # nur nötig, wenn ein Name anders heißen soll
-    #   sensor.umgebung_waze_home_kita_home_kita: Kita
+    #   sensor.waze_home_sportverein: Sportplatz
     # exclude:                     # einzelne Strecken ausblenden
-    #   - sensor.umgebung_waze_home_schule_travel_time
+    #   - sensor.waze_home_baumarkt
