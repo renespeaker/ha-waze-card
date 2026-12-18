@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shortName, splitName, findRoutes, buildProfile, typicalAt, level, nextHours, fmtMin, deltaText, historyPoints, summary } from '../src/logic.js';
+import { sortRows, shortName, splitName, findRoutes, buildProfile, typicalAt, level, nextHours, fmtMin, deltaText, historyPoints, summary } from '../src/logic.js';
 import { makeHass, NOW } from './fixture.mjs';
 
 test('Namen kürzen', () => {
@@ -109,4 +109,15 @@ test('Luftlinie und Attribute aus dem Verlauf', async () => {
   assert.ok(km > 23 && km < 26, String(km));
   assert.equal(airKm(home, 'Köln Hbf'), null);
   assert.deepEqual(lastAttrs([{ s: '9', a: { distance: 5.6, destination: '50.7,7.1' }, lu: 1 }, { s: '10', lu: 2 }]), { distance: 5.6, destination: '50.7,7.1' });
+});
+
+test('Sortieren nach Luftlinie ab Home, wie René es erwartet', () => {
+  const rows = [
+    { name: 'KiTa', dist: 1.3, air: 2.4 },
+    { name: 'HQ', dist: 8.7, air: 3.0 },
+    { name: 'BNLW', dist: 5.6, air: 2.1 },
+    { name: 'Schule', dist: 3.0, air: 1.6 },
+    { name: 'Bahnhof Beuel', dist: 2.4, air: 1.2 },
+  ];
+  assert.deepEqual(sortRows(rows).map((r) => r.name), ['Bahnhof Beuel', 'Schule', 'BNLW', 'KiTa', 'HQ']);
 });

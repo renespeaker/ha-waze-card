@@ -90,6 +90,7 @@ export function lastAttrs(list) {
     const d = parseFloat(a.distance);
     if (Number.isFinite(d)) out.distance = d;
     if (a.destination) out.destination = a.destination;
+    if (a.origin) out.origin = a.origin;
   }
   return out;
 }
@@ -206,7 +207,14 @@ export function summary(rows) {
 }
 
 /** Luftlinie in km zwischen Home ({latitude, longitude}) und einem Ziel „lat,lon“; sonst null. */
+export function parseLatLon(v) {
+  if (Array.isArray(v) && v.length === 2) return { latitude: +v[0], longitude: +v[1] };
+  const m = String(v || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  return m ? { latitude: +m[1], longitude: +m[2] } : null;
+}
+
 export function airKm(home, dest) {
+  if (Array.isArray(dest)) dest = dest.join(',');
   const m = String(dest || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
   if (!m || !home || !Number.isFinite(home.latitude) || !Number.isFinite(home.longitude)) return null;
   const rad = (d) => (d * Math.PI) / 180;
@@ -225,19 +233,23 @@ export function fillDistance(rows) {
   const perMin = ratios.length ? ratios[Math.floor(ratios.length / 2)] : 0.8;
   for (const r of rows) {
     r.kmGuess = false;
+    r.airGuess = false;
     if (Number.isFinite(r.dist)) r.km = r.dist;
     else if (Number.isFinite(r.air)) { r.km = r.air * 1.3; r.kmGuess = true; }
     else if (Number.isFinite(r.free)) { r.km = r.free * perMin; r.kmGuess = true; }
     else r.km = Infinity;
+    // Sortiert wird nach Luftlinie ab Home; fehlt sie, aus der Strecke geschätzt (Straße ≈ 1,3 × Luftlinie).
+    if (Number.isFinite(r.air)) r.sortKm = r.air;
+    else { r.sortKm = r.km / 1.3; r.airGuess = true; }
   }
   return rows;
 }
 
-/** Strecken sortieren: 'distance' = nächstes Ziel oben, 'name' = A–Z, 'config' = wie eingetragen. */
+/** Strecken sortieren: 'distance' = nächstes Ziel oben (Luftlinie ab Home), 'name' = A–Z, 'config' = wie eingetragen. */
 export function sortRows(rows, mode = 'distance') {
   const byName = (a, b) => a.name.localeCompare(b.name, 'de');
   if (mode === 'name') return [...rows].sort(byName);
   if (mode === 'config') return rows;
   const list = fillDistance([...rows]);
-  return list.sort((a, b) => a.km - b.km || byName(a, b));
+  return list.sort((a, b) => a.sortKm - b.sortKm || byName(a, b));
 }

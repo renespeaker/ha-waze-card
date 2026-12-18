@@ -92,6 +92,7 @@ function lastAttrs(list) {
     const d = parseFloat(a.distance);
     if (Number.isFinite(d)) out.distance = d;
     if (a.destination) out.destination = a.destination;
+    if (a.origin) out.origin = a.origin;
   }
   return out;
 }
@@ -208,7 +209,14 @@ function summary(rows) {
 }
 
 /** Luftlinie in km zwischen Home ({latitude, longitude}) und einem Ziel „lat,lon“; sonst null. */
+function parseLatLon(v) {
+  if (Array.isArray(v) && v.length === 2) return { latitude: +v[0], longitude: +v[1] };
+  const m = String(v || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  return m ? { latitude: +m[1], longitude: +m[2] } : null;
+}
+
 function airKm(home, dest) {
+  if (Array.isArray(dest)) dest = dest.join(',');
   const m = String(dest || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
   if (!m || !home || !Number.isFinite(home.latitude) || !Number.isFinite(home.longitude)) return null;
   const rad = (d) => (d * Math.PI) / 180;
@@ -227,25 +235,29 @@ function fillDistance(rows) {
   const perMin = ratios.length ? ratios[Math.floor(ratios.length / 2)] : 0.8;
   for (const r of rows) {
     r.kmGuess = false;
+    r.airGuess = false;
     if (Number.isFinite(r.dist)) r.km = r.dist;
     else if (Number.isFinite(r.air)) { r.km = r.air * 1.3; r.kmGuess = true; }
     else if (Number.isFinite(r.free)) { r.km = r.free * perMin; r.kmGuess = true; }
     else r.km = Infinity;
+    // Sortiert wird nach Luftlinie ab Home; fehlt sie, aus der Strecke geschätzt (Straße ≈ 1,3 × Luftlinie).
+    if (Number.isFinite(r.air)) r.sortKm = r.air;
+    else { r.sortKm = r.km / 1.3; r.airGuess = true; }
   }
   return rows;
 }
 
-/** Strecken sortieren: 'distance' = nächstes Ziel oben, 'name' = A–Z, 'config' = wie eingetragen. */
+/** Strecken sortieren: 'distance' = nächstes Ziel oben (Luftlinie ab Home), 'name' = A–Z, 'config' = wie eingetragen. */
 function sortRows(rows, mode = 'distance') {
   const byName = (a, b) => a.name.localeCompare(b.name, 'de');
   if (mode === 'name') return [...rows].sort(byName);
   if (mode === 'config') return rows;
   const list = fillDistance([...rows]);
-  return list.sort((a, b) => a.km - b.km || byName(a, b));
+  return list.sort((a, b) => a.sortKm - b.sortKm || byName(a, b));
 }
 
 
-const VERSION = '0.1.4';
+const VERSION = '0.1.5';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HOUR = 3600000;
@@ -261,6 +273,7 @@ const ic = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-h
 const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /** Große Zahl mit Einheit: „13 Min.“ oder ab 100 Minuten „5:08 Std.“ */
+const fmtKm = (v) => (v < 10 ? v.toFixed(1).replace('.', ',') : String(Math.round(v)));
 const bigNum = (v) => (v === null ? '–' : v >= 100 ? `${fmtShort(v)}<small>Std.</small>` : `${Math.round(v)}<small>Min.</small>`);
 
 const STYLE = `
@@ -519,7 +532,9 @@ class HaWazeCard extends HTMLElement {
       } else if (Number.isFinite(cache[r.id])) dist = cache[r.id];
       const old = (this._attrs && this._attrs[r.id]) || {};
       if (!Number.isFinite(dist) && Number.isFinite(old.distance)) dist = old.distance;
-      const air = airKm(this._hass.config, a.destination || old.destination);
+      const coords = this._config.coords || {};
+      const home = parseLatLon(coords.home) || parseLatLon(a.origin || old.origin) || this._hass.config;
+      const air = airKm(home, coords[r.id] || a.destination || old.destination);
       const t = typ === undefined ? null : typ;
       return { ...r, state: s, cur, staleAt, typ: t, level: level(cur, t), dist, air, free: prof && prof.min, via: a.route || '', prof };
     });
@@ -579,7 +594,8 @@ class HaWazeCard extends HTMLElement {
       ['Autobahnkreuze', sortRows(rows.filter((r) => r.node), mode)],
     ].filter(([, list]) => list.length);
     const row = (r) => {
-      const km = Number.isFinite(r.km) ? `${r.kmGuess ? 'ca. ' : ''}${r.km < 10 ? r.km.toFixed(1).replace('.', ',') : Math.round(r.km)} km` : '';
+      const shown = Number.isFinite(r.air) ? r.air : r.km;
+      const km = Number.isFinite(shown) ? `${!Number.isFinite(r.air) && r.kmGuess ? 'ca. ' : ''}${fmtKm(shown)} km` : '';
       const sub = [r.roads, km].filter(Boolean).join(' · ');
       const pill = r.level === 'none' ? '' : `<span class="pill ${r.level}">${esc(deltaText(r.cur, r.typ))}</span>`;
       return `<button class="row${r.id === this._sel ? ' sel' : ''}" data-a="sel" data-id="${esc(r.id)}">
@@ -607,7 +623,7 @@ class HaWazeCard extends HTMLElement {
   }
 
   _detailHtml(r, now) {
-    const sub = [r.roads, Number.isFinite(r.dist) ? `${r.dist.toFixed(1).replace('.', ',')} km` : '', r.via ? `über ${r.via}` : ''].filter(Boolean).join(' · ');
+    const sub = [r.roads, Number.isFinite(r.air) ? `Luftlinie ${fmtKm(r.air)} km` : '', Number.isFinite(r.dist) ? `Strecke ${fmtKm(r.dist)} km` : '', r.via ? `über ${r.via}` : ''].filter(Boolean).join(' · ');
     const arrive = r.cur === null || r.staleAt ? '' : hhmm(new Date(now.getTime() + r.cur * 60000));
     const facts = [
       r.typ !== null ? `<span class="pill">üblich jetzt ${esc(fmtMin(r.typ))}</span>` : '',
