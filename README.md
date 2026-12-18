@@ -1,4 +1,4 @@
-# Fahrzeitkarte fÃ¼rs Wall Panel
+# Fahrzeitkarte fürs Wall Panel
 
 Eine Seite für Home Assistant, gebaut für ein Wall Panel (1280 × 1024, quer): alle Strecken der Integration **Waze-Fahrzeit**, jeweils ab Home. Man sieht auf einen Blick, wie lange jede Fahrt gerade dauert, ob das mehr ist als üblich, und für die ausgewählte Strecke, **zu welcher Uhrzeit man wie lange braucht**.
 
