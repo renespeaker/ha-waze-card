@@ -13,8 +13,8 @@ Gleiches Aussehen wie die anderen Wall-Panel-Karten, hell und dunkel, siehe [doc
 ## Was die Karte zeigt
 
 - **Kopf:** welche Strecken gerade langsamer sind als üblich, dazu Uhrzeit und Datum.
-- **Liste links:** jede Strecke mit Fahrzeit jetzt, Verlauf der letzten 24 Stunden und dem Unterschied zur üblichen Zeit (grün wie üblich, gelb etwas länger, rot deutlich länger). Oben die Ziele, darunter die Autobahnkreuze und -dreiecke, jeweils das nächste oben (nach Entfernung). Oben rechts lässt sich auf A–Z umschalten, die Wahl bleibt auf dem Gerät gespeichert. Antippen wählt die Strecke.
-- **Wenn Waze gerade nichts liefert** (Sensoren „nicht verfügbar“): Die Karte zeigt den letzten gemessenen Wert grau mit „Stand 13:45“.
+- **Liste links:** jede Strecke mit Fahrzeit jetzt, Verlauf der letzten 24 Stunden und dem Unterschied zur üblichen Zeit (grün wie üblich, gelb etwas länger, rot deutlich länger). Oben die Ziele, darunter die Autobahnkreuze und -dreiecke, jeweils das nächste oben, gemessen in **Luftlinie ab Home** (aus den GPS-Koordinaten von Home und Ziel; die Zeile zeigt diese km). Kennt die Karte die Koordinaten eines Ziels nicht, schätzt sie aus den Straßenkilometern. Oben rechts lässt sich auf A–Z umschalten, die Wahl bleibt auf dem Gerät gespeichert. Antippen wählt die Strecke.
+- **Wenn Waze gerade nichts liefert** (Sensoren „nicht verfügbar“): Die Karte zeigt den letzten gemessenen Wert grau, oben steht „letzter Stand 13:45“.
 - **Rechts, für die gewählte Strecke:**
   - Fahrzeit jetzt, übliche Zeit zu dieser Stunde, Ankunftszeit, Entfernung und Route. Antippen der großen Zahl öffnet den Verlauf von Home Assistant.
   - **Verlauf:** die letzten 18 Stunden gemessen, gestrichelt die übliche Zeit an diesem Wochentag, auch für die nächsten 6 Stunden.
@@ -55,6 +55,7 @@ Das reicht: Die Karte findet alle Sensoren der Waze-Integration selbst und kürz
 | `exclude` | Strecken ausblenden (Liste von Entitäts-IDs) |
 | `selected` | Strecke, die beim Öffnen ausgewählt ist, sonst die erste |
 | `sort` | `distance` (Standard: nächstes Ziel oben), `name` (A–Z) oder `config` (Reihenfolge aus `entities`) |
+| `coords` | Koordinaten, falls Waze-Ziele als Adresse eingetragen sind: `sensor.x: "50.74,7.12"`; `home:` überschreibt den Standort von Home |
 | `days` | Wie viele Tage ins Wochenprofil eingehen, Standard 28 |
 
 ## Entwickeln

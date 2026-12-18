@@ -1,4 +1,8 @@
 // Beispieldaten: Renés Waze-Sensoren vom 17.12.2026 (Entitäts-IDs echt, Namen und Zeiten ausgedacht).
+const HOME = { latitude: 50.73, longitude: 7.10 };
+const AIR = {"flugplatz_hangelar": 6.5, "bh_beuel": 1.2, "bn_hbf": 3.4, "home_bnlw": 2.1, "bonn_nordost": 2.6, "heumar": 17.0, "augustin_west": 4.4, "flughafen": 13.5, "h_hbf": 240, "home_hq": 3.0, "kita": 2.4, "koln_hbf": 24.5, "bonn_nord_a555": 4.6, "bonn_siegburg": 9.8, "gremberg": 20.0, "koln_sud": 19.5, "meckenheim": 16.0, "schule": 1.6};
+/** Ziel „lat,lon“ genau km Luftlinie nördlich von HOME. */
+const dest = (id) => { const k = Object.keys(AIR).find((x) => id.includes(x)); return `${(HOME.latitude + AIR[k] / 111.2).toFixed(5)},${HOME.longitude}`; };
 export const NOW = new Date('2026-12-17T07:40:00+01:00');
 const HOUR = 3600000;
 
@@ -46,11 +50,11 @@ export function makeHass({ dark = false, empty = false, down = false } = {}) {
     const cur = Math.round(free * load(NOW) * jam * 10) / 10;
     states[id] = down
       ? { entity_id: id, state: 'unavailable', attributes: { friendly_name: name } }
-      : { entity_id: id, state: String(cur), attributes: { friendly_name: name, unit_of_measurement: 'min', device_class: 'duration', duration: cur, distance: km, route, origin: 'Home', destination: name } };
+      : { entity_id: id, state: String(cur), attributes: { friendly_name: name, unit_of_measurement: 'min', device_class: 'duration', duration: cur, distance: km, route, origin: `${HOME.latitude},${HOME.longitude}`, destination: dest(id) } };
     hist[id] = [];
     for (let t = NOW.getTime() - 24 * HOUR; t < NOW.getTime(); t += 5 * 60000) {
       const v = free * load(new Date(t)) * (1 + (rnd() - 0.5) * 0.08) * (t > NOW.getTime() - HOUR ? jam : 1);
-      hist[id].push({ s: v.toFixed(1), lu: t / 1000 });
+      hist[id].push(hist[id].length ? { s: v.toFixed(1), lu: t / 1000 } : { s: v.toFixed(1), a: { distance: km, route, destination: dest(id) }, lu: t / 1000 });
     }
     stats[id] = [];
     if (!(empty && i === 0)) {
@@ -66,6 +70,7 @@ export function makeHass({ dark = false, empty = false, down = false } = {}) {
     states,
     entities,
     themes: { darkMode: dark },
+    config: { ...HOME },
     callWS: async (msg) => (msg.type === 'history/history_during_period' ? hist : msg.type === 'recorder/statistics_during_period' ? stats : null),
   };
 }

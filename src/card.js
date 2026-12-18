@@ -14,10 +14,14 @@ import {
   deltaText,
   summary,
   sortRows,
+  airKm,
+  parseLatLon,
+  lastAttrs,
+  fillDistance,
   weekday,
 } from './logic.js';
 
-const VERSION = '0.1.3';
+const VERSION = '0.1.5';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HOUR = 3600000;
@@ -33,6 +37,7 @@ const ic = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-h
 const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /** Große Zahl mit Einheit: „13 Min.“ oder ab 100 Minuten „5:08 Std.“ */
+const fmtKm = (v) => (v < 10 ? v.toFixed(1).replace('.', ',') : String(Math.round(v)));
 const bigNum = (v) => (v === null ? '–' : v >= 100 ? `${fmtShort(v)}<small>Std.</small>` : `${Math.round(v)}<small>Min.</small>`);
 
 const STYLE = `
@@ -233,11 +238,15 @@ class HaWazeCard extends HTMLElement {
         end_time: now.toISOString(),
         entity_ids: ids,
         minimal_response: true,
-        no_attributes: true,
+        no_attributes: false,
         significant_changes_only: false,
       });
       this._hist = {};
-      for (const id of ids) this._hist[id] = historyPoints(hist && hist[id]);
+      this._attrs = {};
+      for (const id of ids) {
+        this._hist[id] = historyPoints(hist && hist[id]);
+        this._attrs[id] = lastAttrs(hist && hist[id]);
+      }
     } catch (e) {
       console.warn('ha-waze-card: Verlauf nicht geladen', e);
     }
@@ -285,8 +294,13 @@ class HaWazeCard extends HTMLElement {
       if (Number.isFinite(dist)) {
         if (cache[r.id] !== dist) { cache[r.id] = dist; this._distSave(); }
       } else if (Number.isFinite(cache[r.id])) dist = cache[r.id];
+      const old = (this._attrs && this._attrs[r.id]) || {};
+      if (!Number.isFinite(dist) && Number.isFinite(old.distance)) dist = old.distance;
+      const coords = this._config.coords || {};
+      const home = parseLatLon(coords.home) || parseLatLon(a.origin || old.origin) || this._hass.config;
+      const air = airKm(home, coords[r.id] || a.destination || old.destination);
       const t = typ === undefined ? null : typ;
-      return { ...r, state: s, cur, staleAt, typ: t, level: level(cur, t), dist, free: prof && prof.min, via: a.route || '', prof };
+      return { ...r, state: s, cur, staleAt, typ: t, level: level(cur, t), dist, air, free: prof && prof.min, via: a.route || '', prof };
     });
   }
 
@@ -338,12 +352,15 @@ class HaWazeCard extends HTMLElement {
 
   _listHtml(rows) {
     const mode = this._sortMode();
+    fillDistance(rows);
     const groups = [
       ['Ziele', sortRows(rows.filter((r) => !r.node), mode)],
       ['Autobahnkreuze', sortRows(rows.filter((r) => r.node), mode)],
     ].filter(([, list]) => list.length);
     const row = (r) => {
-      const sub = [r.roads, Number.isFinite(r.dist) ? `${r.dist < 10 ? r.dist.toFixed(1).replace('.', ',') : Math.round(r.dist)} km` : '', r.staleAt ? `Stand ${hhmm(r.staleAt)}` : ''].filter(Boolean).join(' · ');
+      const shown = Number.isFinite(r.air) ? r.air : r.km;
+      const km = Number.isFinite(shown) ? `${!Number.isFinite(r.air) && r.kmGuess ? 'ca. ' : ''}${fmtKm(shown)} km` : '';
+      const sub = [r.roads, km].filter(Boolean).join(' · ');
       const pill = r.level === 'none' ? '' : `<span class="pill ${r.level}">${esc(deltaText(r.cur, r.typ))}</span>`;
       return `<button class="row${r.id === this._sel ? ' sel' : ''}" data-a="sel" data-id="${esc(r.id)}">
         <span class="nm"><b>${esc(r.name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span>
@@ -370,7 +387,7 @@ class HaWazeCard extends HTMLElement {
   }
 
   _detailHtml(r, now) {
-    const sub = [r.roads, Number.isFinite(r.dist) ? `${r.dist.toFixed(1).replace('.', ',')} km` : '', r.via ? `über ${r.via}` : ''].filter(Boolean).join(' · ');
+    const sub = [r.roads, Number.isFinite(r.air) ? `Luftlinie ${fmtKm(r.air)} km` : '', Number.isFinite(r.dist) ? `Strecke ${fmtKm(r.dist)} km` : '', r.via ? `über ${r.via}` : ''].filter(Boolean).join(' · ');
     const arrive = r.cur === null || r.staleAt ? '' : hhmm(new Date(now.getTime() + r.cur * 60000));
     const facts = [
       r.typ !== null ? `<span class="pill">üblich jetzt ${esc(fmtMin(r.typ))}</span>` : '',
