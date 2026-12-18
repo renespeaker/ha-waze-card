@@ -747,7 +747,7 @@ if (!customElements.get('ha-waze-card')) {
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: 'ha-waze-card',
-    name: 'Fahrzeit',
+    name: 'ha-waze-card',
     description: 'Alle Waze-Strecken ab Home: jetzt, üblich, Verlauf und wann man wie lange braucht.',
   });
   console.info(`%c ha-waze-card ${VERSION} `, 'background:#1E9E7A;color:#fff;border-radius:3px');
