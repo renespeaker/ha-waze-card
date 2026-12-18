@@ -50,7 +50,7 @@ export function makeHass({ dark = false, empty = false, down = false } = {}) {
     hist[id] = [];
     for (let t = NOW.getTime() - 24 * HOUR; t < NOW.getTime(); t += 5 * 60000) {
       const v = free * load(new Date(t)) * (1 + (rnd() - 0.5) * 0.08) * (t > NOW.getTime() - HOUR ? jam : 1);
-      hist[id].push({ s: v.toFixed(1), lu: t / 1000 });
+      hist[id].push(hist[id].length ? { s: v.toFixed(1), lu: t / 1000 } : { s: v.toFixed(1), a: { distance: km, route }, lu: t / 1000 });
     }
     stats[id] = [];
     if (!(empty && i === 0)) {

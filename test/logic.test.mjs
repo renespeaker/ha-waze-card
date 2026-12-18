@@ -86,10 +86,27 @@ test('Sortieren: nächstes Ziel oben', async () => {
     { name: 'Unbekannt', dist: NaN },
   ];
   assert.deepEqual(sortRows(rows).map((r) => r.name), ['KiTa', 'Neu', 'Köln Hbf', 'Unbekannt']);
+  // Ohne Waze-km: Luftlinie, sonst geschätzt aus schnellster Fahrzeit mit dem Verhältnis der anderen
+  const mixed = [
+    { name: 'Köln Hbf', dist: 30, free: 25 },
+    { name: 'Bonn Hbf', dist: 6, free: 12 },
+    { name: 'Flughafen', dist: NaN, free: 16 },
+    { name: 'KiTa', dist: NaN, air: 1 },
+  ];
+  assert.deepEqual(sortRows(mixed).map((r) => r.name), ['KiTa', 'Bonn Hbf', 'Flughafen', 'Köln Hbf']);
   assert.deepEqual(sortRows(rows, 'name').map((r) => r.name), ['KiTa', 'Köln Hbf', 'Neu', 'Unbekannt']);
 });
 
 test('Waze liefert nichts', () => {
   const s = summary([{ name: 'A', cur: 9, typ: 9, level: 'good', staleAt: new Date('2026-12-17T13:45:00+01:00') }]);
   assert.equal(s.text, 'Waze liefert gerade keine Fahrzeiten · letzter Stand 13:45');
+});
+
+test('Luftlinie und Attribute aus dem Verlauf', async () => {
+  const { airKm, lastAttrs } = await import('../src/logic.js');
+  const home = { latitude: 50.75, longitude: 7.12 };
+  const km = airKm(home, '50.9430,6.9589'); // Köln Hbf
+  assert.ok(km > 23 && km < 26, String(km));
+  assert.equal(airKm(home, 'Köln Hbf'), null);
+  assert.deepEqual(lastAttrs([{ s: '9', a: { distance: 5.6, destination: '50.7,7.1' }, lu: 1 }, { s: '10', lu: 2 }]), { distance: 5.6, destination: '50.7,7.1' });
 });

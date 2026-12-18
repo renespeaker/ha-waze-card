@@ -8,7 +8,7 @@ const fixture = readFileSync('test/fixture.mjs', 'utf8').replace(/^export /gm, '
 const shots = [
   ['docs/vorschau.png', { dark: false }, null],
   ['docs/vorschau-dunkel.png', { dark: true }, 'sensor.umgebung_waze_home_koln_hbf'],
-  ['/tmp/claude-0/ohne-waze.png', { down: true }, null],
+  ['/tmp/wz/ohne-waze.png', { down: true }, null],
 ];
 const browser = await chromium.launch();
 for (const [file, opts, sel] of shots) {

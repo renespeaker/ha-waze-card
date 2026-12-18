@@ -81,6 +81,19 @@ export function historyPoints(list) {
   return out.sort((a, b) => a.t - b.t);
 }
 
+/** Letzte bekannte Entfernung und Ziel aus einem Verlauf mit Attributen (erster Punkt trägt sie bei minimal_response). */
+export function lastAttrs(list) {
+  const out = {};
+  for (const p of list || []) {
+    const a = p.a || p.attributes;
+    if (!a) continue;
+    const d = parseFloat(a.distance);
+    if (Number.isFinite(d)) out.distance = d;
+    if (a.destination) out.destination = a.destination;
+  }
+  return out;
+}
+
 /** Wochentag 0 = Montag. */
 export const weekday = (d) => (d.getDay() + 6) % 7;
 
@@ -192,11 +205,39 @@ export function summary(rows) {
   return { text: `${slow.length === 1 ? 'Eine Strecke' : `${slow.length} Strecken`} langsamer als üblich: ${names}`, tone: slow.some((r) => r.level === 'bad') ? 'bad' : 'warn' };
 }
 
-/** Strecken sortieren: 'distance' = nächstes Ziel oben (km, sonst schnellste übliche Fahrzeit), 'name' = A–Z. */
+/** Luftlinie in km zwischen Home ({latitude, longitude}) und einem Ziel „lat,lon“; sonst null. */
+export function airKm(home, dest) {
+  const m = String(dest || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (!m || !home || !Number.isFinite(home.latitude) || !Number.isFinite(home.longitude)) return null;
+  const rad = (d) => (d * Math.PI) / 180;
+  const [la1, lo1, la2, lo2] = [home.latitude, home.longitude, +m[1], +m[2]].map(rad);
+  const h = Math.sin((la2 - la1) / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin((lo2 - lo1) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+/**
+ * Entfernung je Strecke festlegen: Waze-Strecke in km, sonst Luftlinie × 1,3,
+ * sonst aus der schnellsten Fahrzeit geschätzt (mit dem km-pro-Minute-Verhältnis der übrigen Strecken).
+ * Setzt r.km und r.kmGuess.
+ */
+export function fillDistance(rows) {
+  const ratios = rows.filter((r) => Number.isFinite(r.dist) && Number.isFinite(r.free) && r.free > 0).map((r) => r.dist / r.free).sort((a, b) => a - b);
+  const perMin = ratios.length ? ratios[Math.floor(ratios.length / 2)] : 0.8;
+  for (const r of rows) {
+    r.kmGuess = false;
+    if (Number.isFinite(r.dist)) r.km = r.dist;
+    else if (Number.isFinite(r.air)) { r.km = r.air * 1.3; r.kmGuess = true; }
+    else if (Number.isFinite(r.free)) { r.km = r.free * perMin; r.kmGuess = true; }
+    else r.km = Infinity;
+  }
+  return rows;
+}
+
+/** Strecken sortieren: 'distance' = nächstes Ziel oben, 'name' = A–Z, 'config' = wie eingetragen. */
 export function sortRows(rows, mode = 'distance') {
-  const key = (r) => (Number.isFinite(r.dist) ? r.dist : Number.isFinite(r.free) ? r.free * 0.8 : Infinity);
   const byName = (a, b) => a.name.localeCompare(b.name, 'de');
   if (mode === 'name') return [...rows].sort(byName);
   if (mode === 'config') return rows;
-  return [...rows].sort((a, b) => key(a) - key(b) || byName(a, b));
+  const list = fillDistance([...rows]);
+  return list.sort((a, b) => a.km - b.km || byName(a, b));
 }
