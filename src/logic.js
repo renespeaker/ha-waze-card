@@ -40,6 +40,14 @@ export function splitName(name) {
 
 const toEntry = (x) => (typeof x === 'string' ? { entity: x } : x && typeof x === 'object' ? { ...x, entity: x.entity || x.entity_id } : null);
 
+/** exclude darf eine Liste, ein Text („a, b“ oder eine pro Zeile) oder eine Zuordnung sein. */
+export function idList(v) {
+  if (!v) return [];
+  if (Array.isArray(v)) return v.flatMap(idList);
+  if (typeof v === 'object') return Object.keys(v).concat(Object.values(v).filter((x) => typeof x === 'string'));
+  return String(v).split(/[\s,;]+/).map((x) => x.trim()).filter((x) => x.startsWith('sensor.'));
+}
+
 /** Alle Waze-Strecken finden (Integration waze_travel_time), oder die in config.entities genannten. */
 export function findRoutes(hass, config = {}) {
   const states = hass.states || {};
@@ -50,7 +58,7 @@ export function findRoutes(hass, config = {}) {
     const reg = Object.values(hass.entities || {}).filter((e) => e.platform === 'waze_travel_time' && String(e.entity_id).startsWith('sensor.'));
     let ids = reg.map((e) => e.entity_id);
     if (!ids.length) ids = Object.keys(states).filter((id) => id.startsWith('sensor.') && /waze/i.test(id));
-    const ex = new Set((config.exclude || []).map(String));
+    const ex = new Set(idList(config.exclude));
     list = ids.filter((id) => !ex.has(id)).map((entity) => ({ entity }));
   }
   const names = config.names || {};

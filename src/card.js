@@ -21,7 +21,7 @@ import {
   weekday,
 } from './logic.js';
 
-const VERSION = '0.1.6';
+const VERSION = '0.1.7';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HOUR = 3600000;
@@ -214,6 +214,9 @@ class HaWazeCard extends HTMLElement {
         this._render();
       } catch (e) {
         console.error('ha-waze-card:', e);
+        if (this._stage) {
+          this._stage.innerHTML = `<div class="c" style="grid-column:1/3;grid-row:1/3"><div class="empty">Die Karte konnte nicht zeichnen: ${esc(e && e.message)}<br>Bitte die Einstellungen der Karte prüfen (z. B. <b>exclude</b> als Liste).</div></div>`;
+        }
       }
     });
   }

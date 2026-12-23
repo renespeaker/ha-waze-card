@@ -122,3 +122,12 @@ test('Sortieren nach Luftlinie ab Home', () => {
   ];
   assert.deepEqual(sortRows(rows).map((r) => r.name), ['Bahnhof Mitte', 'Klinikum', 'Büro', 'Sportverein', 'Baumarkt']);
 });
+
+test('exclude in jeder Schreibweise', async () => {
+  const { idList, findRoutes } = await import('../src/logic.js');
+  assert.deepEqual(idList('sensor.a, sensor.b'), ['sensor.a', 'sensor.b']);
+  assert.deepEqual(idList(['sensor.a', 'sensor.b']), ['sensor.a', 'sensor.b']);
+  assert.deepEqual(idList({ 'sensor.a': null }), ['sensor.a']);
+  const first = findRoutes(makeHass())[0].id;
+  assert.equal(findRoutes(makeHass(), { exclude: first }).length, findRoutes(makeHass()).length - 1);
+});
