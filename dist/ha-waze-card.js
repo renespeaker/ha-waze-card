@@ -42,6 +42,14 @@ function splitName(name) {
 
 const toEntry = (x) => (typeof x === 'string' ? { entity: x } : x && typeof x === 'object' ? { ...x, entity: x.entity || x.entity_id } : null);
 
+/** exclude darf eine Liste, ein Text („a, b“ oder eine pro Zeile) oder eine Zuordnung sein. */
+function idList(v) {
+  if (!v) return [];
+  if (Array.isArray(v)) return v.flatMap(idList);
+  if (typeof v === 'object') return Object.keys(v).concat(Object.values(v).filter((x) => typeof x === 'string'));
+  return String(v).split(/[\s,;]+/).map((x) => x.trim()).filter((x) => x.startsWith('sensor.'));
+}
+
 /** Alle Waze-Strecken finden (Integration waze_travel_time), oder die in config.entities genannten. */
 function findRoutes(hass, config = {}) {
   const states = hass.states || {};
@@ -52,7 +60,7 @@ function findRoutes(hass, config = {}) {
     const reg = Object.values(hass.entities || {}).filter((e) => e.platform === 'waze_travel_time' && String(e.entity_id).startsWith('sensor.'));
     let ids = reg.map((e) => e.entity_id);
     if (!ids.length) ids = Object.keys(states).filter((id) => id.startsWith('sensor.') && /waze/i.test(id));
-    const ex = new Set((config.exclude || []).map(String));
+    const ex = new Set(idList(config.exclude));
     list = ids.filter((id) => !ex.has(id)).map((entity) => ({ entity }));
   }
   const names = config.names || {};
@@ -262,7 +270,7 @@ function sortRows(rows, mode = 'distance') {
 }
 
 
-const VERSION = '0.1.6';
+const VERSION = '0.1.7';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HOUR = 3600000;
@@ -455,6 +463,9 @@ class HaWazeCard extends HTMLElement {
         this._render();
       } catch (e) {
         console.error('ha-waze-card:', e);
+        if (this._stage) {
+          this._stage.innerHTML = `<div class="c" style="grid-column:1/3;grid-row:1/3"><div class="empty">Die Karte konnte nicht zeichnen: ${esc(e && e.message)}<br>Bitte die Einstellungen der Karte prüfen (z. B. <b>exclude</b> als Liste).</div></div>`;
+        }
       }
     });
   }
