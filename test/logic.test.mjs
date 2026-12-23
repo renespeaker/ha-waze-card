@@ -128,5 +128,6 @@ test('exclude in jeder Schreibweise', async () => {
   assert.deepEqual(idList('sensor.a, sensor.b'), ['sensor.a', 'sensor.b']);
   assert.deepEqual(idList(['sensor.a', 'sensor.b']), ['sensor.a', 'sensor.b']);
   assert.deepEqual(idList({ 'sensor.a': null }), ['sensor.a']);
-  assert.equal(findRoutes(makeHass(), { exclude: 'sensor.umgebung_waze_home_bnlw' }).length, 17);
+  const first = findRoutes(makeHass())[0].id;
+  assert.equal(findRoutes(makeHass(), { exclude: first }).length, findRoutes(makeHass()).length - 1);
 });
